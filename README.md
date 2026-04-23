@@ -9,7 +9,7 @@ learning, to imitation learning from human demonstrations.
 
 ---
 
-## [Project 1 — UR10 Forward-Kinematics Regression](./project1_ur10_regression)
+## [UR10 Forward-Kinematics Regression](./ur10_forward_kinematics_regression)
 
 Predicting the 6-DoF end-effector pose (x, y, z, rx, ry, rz) of a UR10 arm from
 its six joint angles, trained on 100k samples.
@@ -21,12 +21,12 @@ its six joint angles, trained on 100k samples.
   position/rotation MSE loss
 - 3D trajectory visualization of all five models on held-out linear trajectories
 
-See [`project1_ur10_regression/README.md`](./project1_ur10_regression/README.md)
+See [`ur10_forward_kinematics_regression/README.md`](./ur10_forward_kinematics_regression/README.md)
 for setup and how to reproduce the experiments, and `report.pdf` for the writeup.
 
 ---
 
-## [Project 2 — Physics-Based Learning for Planar Pushing](./project2_planar_pushing)
+## [Physics-Based Learning for Planar Pushing](./physics_based_planar_pushing)
 
 A hybrid physics + neural-network framework for planar object pushing.
 
@@ -36,12 +36,12 @@ A hybrid physics + neural-network framework for planar object pushing.
 - Full writeup in `report/report.pdf` including mathematical derivations,
   design decisions, and experimental results
 
-See [`project2_planar_pushing/src/README.md`](./project2_planar_pushing/src/README.md)
+See [`physics_based_planar_pushing/src/README.md`](./physics_based_planar_pushing/src/README.md)
 for the project structure.
 
 ---
 
-## [Project 3 — Policy Gradients on LunarLander-v2](./project3_policy_gradients)
+## [Policy Gradients on LunarLander-v2](./policy_gradients_lunarlander)
 
 REINFORCE and Advantage Actor-Critic (A2C) implemented from scratch in PyTorch,
 with an A3C variant.
@@ -52,12 +52,12 @@ with an A3C variant.
 - Learning-rate and rollout-length tuning
 - Reward-history plots and trained-policy rollout videos
 
-See [`project3_policy_gradients/README.md`](./project3_policy_gradients/README.md)
+See [`policy_gradients_lunarlander/README.md`](./policy_gradients_lunarlander/README.md)
 for setup and training instructions.
 
 ---
 
-## [Project 4 — Imitation Learning on PickPlaceCan (in progress)](./project4_imitation_learning)
+## [Imitation Learning on PickPlaceCan (in progress)](./imitation_learning_pickplacecan)
 
 Image-based Behavior Cloning and Diffusion Policy on a Panda arm in
 robosuite/robomimic, trained from 111 keyboard teleop demonstrations on a SLURM
@@ -65,17 +65,17 @@ GPU cluster.
 
 **This project is still in progress.** Included so far:
 
-- [`teleop_guide.pdf`](./project4_imitation_learning/teleop_guide.pdf) — a
+- [`teleop_guide.pdf`](./imitation_learning_pickplacecan/teleop_guide.pdf) — a
   teleoperation operations guide (collection commands, keyboard controls,
   macOS permissions).
-- [`MY_NOTES.md`](./project4_imitation_learning/MY_NOTES.md) — personal notes on
+- [`MY_NOTES.md`](./imitation_learning_pickplacecan/MY_NOTES.md) — personal notes on
   running teleop collection and converting demos to robomimic format.
-- [`EXPERIMENTS.md`](./project4_imitation_learning/EXPERIMENTS.md) — experiment
+- [`EXPERIMENTS.md`](./imitation_learning_pickplacecan/EXPERIMENTS.md) — experiment
   changelog for BC and Diffusion Policy runs (v1 results, v2 hyperparameter
   plan, samples-seen budget analysis).
-- [`cluster/`](./project4_imitation_learning/cluster/) — SLURM scripts for
+- [`cluster/`](./imitation_learning_pickplacecan/cluster/) — SLURM scripts for
   training on the university GPU cluster.
-- [`training_configs/`](./project4_imitation_learning/training_configs/) —
+- [`training_configs/`](./imitation_learning_pickplacecan/training_configs/) —
   robomimic training configs.
 
 Final results, plots, and the project writeup will be added once the project is
