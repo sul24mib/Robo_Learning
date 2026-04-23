@@ -1,0 +1,203 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{array}
+\usepackage{titlesec}
+
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{codeframe}{RGB}{200,200,200}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    backgroundcolor=\color{codebg},
+    frame=single,
+    framerule=0.5pt,
+    rulecolor=\color{codeframe},
+    breaklines=true,
+    breakatwhitespace=false,
+    columns=fullflexible,
+    keepspaces=true,
+    xleftmargin=6pt,
+    xrightmargin=6pt,
+    aboveskip=8pt,
+    belowskip=8pt,
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlist{itemsep=2pt, topsep=2pt}
+
+\title{Teleop Collection Guide\\\large Project 4 -- Imitation Learning Expert}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-2em}
+
+\section{Goal}
+Collect \textbf{at least 50 successful human demonstrations} of the
+\texttt{PickPlaceCan} task using the Panda robot, controlled by keyboard.
+Each successful trajectory is automatically saved to an HDF5 file.
+
+\section{One-time setup (already done)}
+\begin{itemize}
+    \item Conda env \texttt{robomimic\_env} (Python 3.8) with torch 2.0.0,
+          robomimic 0.5.0, robosuite.
+    \item \texttt{pynput==1.7.6} and \texttt{pyobjc-*==9.2} installed for keyboard input.
+    \item macOS: \textit{System Settings $\rightarrow$ Privacy \& Security $\rightarrow$
+          Input Monitoring} must be enabled for the app that launches Python
+          (VS Code or Terminal). If keys stop registering, re-check this.
+\end{itemize}
+
+\section{Start a session}
+Open a Terminal and run:
+
+\begin{lstlisting}
+conda activate robomimic_env
+unset MUJOCO_GL
+cd /Users/sulkiami/Desktop/Robotics_ML/Project4
+
+python robosuite/robosuite/scripts/collect_human_demonstrations.py \
+    --environment PickPlaceCan \
+    --robots Panda \
+    --device keyboard \
+    --directory /Users/sulkiami/Desktop/Robotics_ML/Project4/demos
+\end{lstlisting}
+
+A MuJoCo window opens. \textbf{Click on the MuJoCo window} so it has focus.
+The arm only responds while the window is frontmost.
+
+\section{Keyboard controls}
+\begin{center}
+\begin{tabular}{>{\ttfamily}l l}
+\hline
+\textrm{\textbf{Keys}} & \textbf{Action} \\
+\hline
+w a s d     & move arm horizontally (x / y plane) \\
+r f         & move arm vertically (up / down) \\
+z x         & rotate about x-axis \\
+t g         & rotate about y-axis \\
+c v         & rotate about z-axis \\
+spacebar    & toggle gripper (open / close) \\
+q           & end current demo, reset scene \\
+ESC         & quit the whole session \\
+\hline
+\end{tabular}
+\end{center}
+
+\section{What counts as a successful demo}
+For \texttt{PickPlaceCan}, the red can must end up inside the correct bin
+(the task checks this internally). Only successful episodes are written to
+the final HDF5. Failed attempts are discarded automatically when you press
+\texttt{q}, so you can reset freely without polluting the dataset.
+
+\section{Suggested trajectory}
+\begin{enumerate}
+    \item Lower the gripper toward the red can (use \texttt{r} to descend,
+          \texttt{w/a/s/d} to center above the can).
+    \item Align fingers around the can. Press \texttt{spacebar} to close the
+          gripper.
+    \item Lift (\texttt{f} is down, \texttt{r} is up --- check orientation
+          in the viewer; one of them raises the arm).
+    \item Translate over the target bin on the right side.
+    \item Lower slightly, then press \texttt{spacebar} to release.
+    \item Press \texttt{q} to end the demo and reset. Repeat.
+\end{enumerate}
+
+\textit{Tip:} small, deliberate key taps work better than long holds.
+The OSC\_POSE controller integrates inputs; repeated small nudges give
+smoother trajectories, which helps the imitation policy later.
+
+\section{Collect 50+ demos}
+\begin{itemize}
+    \item Plan to spend real time on this --- expect roughly 1--2 minutes
+          per demo once you are comfortable.
+    \item You can quit (\texttt{ESC}) and resume later; each run creates
+          a new timestamped folder under \texttt{demos/}.
+    \item Keep the arm motions consistent across demos. Behavioural
+          cloning copies your style, including any bad habits.
+    \item Failed attempts are discarded automatically --- only successful
+          episodes end up in the final \texttt{demo.hdf5}. Just press
+          \texttt{q} to reset and try again.
+\end{itemize}
+
+\section{Staged collection plan (recommended)}
+
+\textbf{Do not collect all 50 in one go.} Collect in two stages so a
+broken pipeline is caught early, before you waste hours of teleop time.
+
+\subsection*{Stage 1 --- Collect 30 demos}
+\begin{itemize}
+    \item Teleoperate until you have \textbf{about 30 successful episodes}.
+    \item Press \texttt{ESC} to end the session. A \texttt{demo.hdf5} is
+          written to \texttt{demos/<timestamp>/}.
+    \item Expect roughly 1--2 minutes per successful demo once you are
+          comfortable --- so around 30--60 minutes total.
+\end{itemize}
+
+\subsection*{Stage 2 --- Pipeline sanity check}
+Before collecting more, verify the end-to-end pipeline works on the
+partial dataset. Claude handles these commands for you ---
+just say you stopped at 30.
+
+\begin{enumerate}
+    \item \texttt{convert\_robosuite.py} on the hdf5
+    \item \texttt{split\_train\_val.py} to create train/valid keys
+    \item \texttt{dataset\_states\_to\_obs.py} to render image observations
+    \item \texttt{train.py --debug} to run a tiny training pass
+\end{enumerate}
+
+\textbf{If all four pass:} pipeline is healthy --- go to Stage 3.\\
+\textbf{If anything errors:} fix it now, before more teleop.
+
+\subsection*{Stage 3 --- Collect the remaining demos}
+\begin{itemize}
+    \item Resume teleop with the same command. A new timestamped folder
+          is created under \texttt{demos/} each run; the first batch is
+          not overwritten.
+    \item Target a total of \textbf{50+ successful demos} across the
+          two sessions (60--75 if you have the patience).
+    \item Keep arm motions consistent across demos. Behavioural cloning
+          copies your style, including bad habits.
+\end{itemize}
+
+\section{End a session}
+Press \texttt{ESC} in the MuJoCo window. The script writes a single
+\texttt{demo.hdf5} containing all successful trajectories from that session.
+
+\section{Verify what you collected}
+\begin{lstlisting}
+find /Users/sulkiami/Desktop/Robotics_ML/Project4/demos
+\end{lstlisting}
+
+You should see a timestamped folder such as
+\texttt{demos/1714678901\_1234/} containing \texttt{demo.hdf5} and an
+\texttt{ep\_*} subfolder per episode.
+
+To count episodes in the HDF5:
+\begin{lstlisting}
+python -c "import h5py; f=h5py.File('demos/<STAMP>/demo.hdf5','r'); \
+print('demos saved:', len(f['data']))"
+\end{lstlisting}
+
+\section{If something breaks}
+\begin{itemize}
+    \item \textbf{Keys do nothing:} macOS Input Monitoring not granted, or
+          MuJoCo window not focused.
+    \item \textbf{Script errors with \texttt{MUJOCO\_GL}:} make sure you ran
+          \texttt{unset MUJOCO\_GL}. On macOS do not set it to \texttt{egl}
+          (Linux-only) or \texttt{osmesa}.
+    \item \textbf{Viewer stuck / frozen:} kill the process from the
+          Terminal (Ctrl-C). Any saved successful demos from earlier
+          sessions are safe.
+\end{itemize}
+
+\section{After you have 50+ successful demos}
+Run the three conversion / split / obs-rendering steps (see
+\texttt{MY\_NOTES.md} or page 4 of the project PDF). Then training can begin.
+
+\end{document}

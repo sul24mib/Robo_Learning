@@ -1,0 +1,169 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{caption}
+
+\title{Project 2: Push \& Learn --- Learning Dynamics Through Learning}
+\author{YOUR NAME HERE \\ RBE 577: Machine Learning for Robotics}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+%--------------------------------------------------------------
+\section{Introduction}
+For this project I built three models to predict how a cracker box moves when pushed by a UR10 robot. The input to each model is the push parameters $[\theta_{\text{push}}, d, D]$ and the output is the predicted change in state $[\Delta x, \Delta y, \Delta\theta]$. The three approaches are: a physics model based on the equations from the assignment, a neural network trained on the data, and a hybrid that feeds physics predictions into the neural network. I compared all three and discuss the tradeoffs below.
+
+%--------------------------------------------------------------
+\section{Mathematical Derivations}
+
+\subsection{Object Properties}
+The object is a square with mass $m = 0.1$ kg and size $s = 0.1$ m. The moment of inertia for a square is:
+\begin{equation}
+    I = \frac{1}{12} m s^2
+\end{equation}
+With our values this gives $I = 8.33 \times 10^{-5}$ kg$\cdot$m$^2$.
+
+\subsection{Push Parameters}
+From looking at the data, the push parameters are:
+\begin{itemize}
+    \item $\theta_{\text{push}}$: which side the robot pushes from. In the dataset this is one of $\{0, \frac{\pi}{2}, \pi, \frac{3\pi}{2}\}$.
+    \item $d$: how far from center the contact point is (ranges about $\pm 0.086$)
+    \item $D$: how far the robot pushes (ranges from $0$ to $\sim 0.3$ m)
+\end{itemize}
+
+\subsection{Velocity Profile}
+The robot doesn't push at constant speed. Instead the velocity ramps up and back down following:
+\begin{equation}
+    v(t) = v_{\max} \left( \frac{1}{2} \sin\!\left(\frac{2\pi t}{T} - \frac{\pi}{2}\right) + \frac{1}{2} \right), \quad v_{\max} = \frac{2D}{T}
+\end{equation}
+where $T = 3$ s always. This is basically a shifted sine wave that starts at 0, peaks at $v_{\max}$, and ends at 0.
+
+\subsection{Motion Equations}
+The force from the push creates a torque because the contact point is offset by $d$ from the center:
+\begin{equation}
+    \tau = m \cdot v(t) \cdot d, \quad \alpha = \frac{\tau}{I}
+\end{equation}
+
+In the local frame, the object moves opposite to the push direction:
+\begin{equation}
+    \dot{x} = -v(t)\cos(\theta), \quad \dot{y} = -v(t)\sin(\theta)
+\end{equation}
+
+\subsection{Numerical Integration}
+I discretized the 3-second push into 100 steps ($\Delta t = 0.03$ s). At each step:
+\begin{enumerate}
+    \item Get velocity from the profile: $v_i = v(t_i)$
+    \item Torque: $\tau_i = m \cdot v_i \cdot d$
+    \item Update angle:
+    \begin{equation}
+        \alpha_i = \frac{\tau_i}{I}, \quad \Delta\theta_i = \frac{1}{2}\alpha_i \Delta t^2, \quad \theta_i = \theta_{i-1} + \Delta\theta_i
+    \end{equation}
+    \item Update position:
+    \begin{equation}
+        \Delta x_i = -v_i \cos(\theta_i)\Delta t, \quad \Delta y_i = -v_i \sin(\theta_i)\Delta t
+    \end{equation}
+    \begin{equation}
+        x_i = x_{i-1} + \Delta x_i, \quad y_i = y_{i-1} + \Delta y_i
+    \end{equation}
+\end{enumerate}
+
+\subsection{Frame Transformation}
+After the integration loop, $x$ and $y$ are in the local frame. To get global coordinates I rotate by $\theta_{\text{push}}$:
+\begin{equation}
+    \begin{bmatrix} x_{\text{global}} \\ y_{\text{global}} \end{bmatrix} =
+    \begin{bmatrix} \cos\theta_{\text{push}} & -\sin\theta_{\text{push}} \\ \sin\theta_{\text{push}} & \cos\theta_{\text{push}} \end{bmatrix}
+    \begin{bmatrix} x_{\text{local}} \\ y_{\text{local}} \end{bmatrix}
+\end{equation}
+
+Note that $\theta_{\text{push}}$ is only used here---it doesn't get added to the output $\theta$. The output $\theta$ is just the accumulated rotation from the integration, which matches the dataset (confirmed by checking that $Y[:,2]$ doesn't shift with $\theta_{\text{push}}$).
+
+%--------------------------------------------------------------
+\section{Design Decisions}
+
+\subsection{Physics Model}
+I followed the appendix equations exactly without adding anything extra like friction. The initial state is $(0,0,0)$ since the dataset labels are deltas. One thing I noticed is that the integration formula $\Delta\theta = \frac{1}{2}\alpha \Delta t^2$ doesn't carry angular velocity forward between steps---it only accounts for acceleration within each step. This probably hurts accuracy for $\theta$ but I kept it as given.
+
+\subsection{Neural Network (NNModel)}
+I used the MLP architecture from the config file:
+\begin{center}
+    3 $\rightarrow$ 32 $\rightarrow$ 64 $\rightarrow$ 128 $\rightarrow$ 128 $\rightarrow$ 64 $\rightarrow$ 32 $\rightarrow$ 3
+\end{center}
+with ReLU between hidden layers. Trained with Adam (lr=0.001) and MSE loss for 100 epochs. The network just takes the raw push parameters and learns the mapping to $[\Delta x, \Delta y, \Delta\theta]$ directly.
+
+\subsection{Hybrid (NNPhysicsModel)}
+This one runs the physics simulation first, then concatenates the physics output with the original input:
+\begin{equation}
+    \mathbf{z} = [\theta_{\text{push}}, d, D, \hat{x}_{\text{phys}}, \hat{y}_{\text{phys}}, \hat{\theta}_{\text{phys}}]
+\end{equation}
+So the MLP gets 6 inputs instead of 3. The idea is the network doesn't have to learn everything from scratch---it can just learn to fix the physics model's mistakes. Same architecture and training setup otherwise.
+
+%--------------------------------------------------------------
+\section{Experimental Results}
+
+\subsection{Dataset}
+1000 push samples with a cracker box. I used the whole dataset for training (no train/test split was specified in the assignment). Batch size 32, 100 epochs.
+
+\subsection{Loss Comparison}
+\begin{table}[H]
+\centering
+\begin{tabular}{lc}
+\toprule
+\textbf{Model} & \textbf{MSE} \\
+\midrule
+Physics Model   & 0.1399 \\
+NNModel         & 0.0067 \\
+NNPhysicsModel  & 0.0019 \\
+\bottomrule
+\end{tabular}
+\caption{MSE for all three models.}
+\label{tab:mse}
+\end{table}
+
+The hybrid model does best by a good margin. Even the basic NN is way better than physics alone.
+
+\subsection{Training Curves}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{../src/results/training_curves.png}
+\caption{Loss per epoch. Both NN models beat the physics baseline (red dashed) within about 5 epochs. The hybrid converges faster and ends lower.}
+\label{fig:training}
+\end{figure}
+
+\subsection{Predictions vs Ground Truth}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../src/results/predictions.png}
+\caption{Scatter plots of predicted vs actual for each dimension. Closer to the diagonal = better. The physics model struggles most with $\theta$, while the hybrid (green) is tight along the diagonal for all three.}
+\label{fig:predictions}
+\end{figure}
+
+\subsection{Trajectory}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{../src/results/trajectory.png}
+\caption{10 pushes applied sequentially, starting from the origin. Errors compound over time. The physics model (red) drifts way off. The NN models track much closer.}
+\label{fig:trajectory}
+\end{figure}
+
+%--------------------------------------------------------------
+\section{Analysis and Discussion}
+
+\textbf{Physics model:} Gets MSE of 0.1399. It predicts the general direction okay but consistently underestimates the rotation. Looking at the scatter plot for $\theta$, the physics predictions are compressed toward zero compared to the ground truth. This makes sense---the $\Delta\theta = \frac{1}{2}\alpha\Delta t^2$ formula is basically ignoring accumulated angular momentum. The $x$ and $y$ predictions are more reasonable but still off because they depend on $\theta$ during integration. The upside is it needs zero training data.
+
+\textbf{NNModel:} Drops MSE to 0.0067 (about 20x better). It can fit the nonlinear relationship between push parameters and outcomes pretty well. The scatter plots show predictions clustering tightly around the diagonal. The downside is if you gave it push parameters very different from the training set it would probably do badly.
+
+\textbf{NNPhysicsModel:} Best at 0.0019 (about 3.5x better than NN alone, 73x better than physics). Giving the network the physics prediction as extra input really helps. The network basically learns a correction on top of the physics---you can see in the training curves it converges faster too, since the physics gives it a head start.
+
+\textbf{When to use which:} If you have no data, physics is your only option. If you have data but no physics model, the NN works well. If you have both (which is common in robotics), the hybrid is clearly the way to go.
+
+%--------------------------------------------------------------
+\vspace{-0.5em}
+\section{Conclusion}
+The hybrid model worked best overall (MSE 0.0019) by letting the neural network correct the physics model rather than learning from scratch. This makes sense---the physics gets you in the right ballpark and the NN handles the rest. The pure NN (0.0067) also worked well but needed more epochs to converge. The physics model (0.1399) was the worst numerically but is still useful as a no-data baseline and as input to the hybrid.
+
+\end{document}

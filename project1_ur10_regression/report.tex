@@ -1,0 +1,399 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{booktabs}
+
+\graphicspath{{plots/}}
+
+\title{RBE 577 Project 1: Joint Effort --- Predicting the Pose}
+\author{Sulaiman Moukheiber}   
+\date{February 17, 2026}
+
+\begin{document}
+\maketitle
+
+% ─────────────────────────────────────────────────────────────
+\section{Experimental Setup}
+
+Following the project protocol, we split the dataset into \textbf{80\% training}
+and a \textbf{fixed 20\% test set} using random seed 42 for reproducibility.
+For each training size
+\[
+  N \in \{10,\,20,\,50,\,100,\,200,\,500,\,1000,\,2000,\,5000,\,10000,\,20000,\,50000,\,80000\},
+\]
+we sample $N$ points from the training split only, train the model, and evaluate
+on the fixed test set. \emph{Loss} refers to training MSE used during
+optimisation; \emph{metrics} refer to position error, rotation error, and
+combined error used for evaluation.
+
+\textbf{Scalability.} All models --- including the analytical solution --- were
+run at every value of $N$ up to $N = 80{,}000$. The analytical solution uses \texttt{numpy.linalg.pinv} (Moore-Penrose
+pseudoinverse), which is numerically equivalent to $(X^TX)^{-1}X^Ty$ but
+more stable, and handled the $(80{,}000 \times 7)$ system efficiently on a
+standard laptop. The
+SGD variant has $O(N)$ per-epoch cost and presented no memory issues at any $N$.
+Linear-model implementations use \textbf{numpy only} (no scikit-learn or PyTorch).
+
+% ─────────────────────────────────────────────────────────────
+\section{Least Squares Regression (Raw Features)}
+\label{sec:raw}
+
+\subsection{Training/Test Loss vs.\ Training Size}
+
+Figure~\ref{fig:raw-loss} compares the MSE loss for the analytical and SGD
+models trained on raw joint angles.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\linewidth]{analytic_raw_mse_vs_N.png}
+    \caption{Analytical (Raw): train/test MSE vs.\ $N$}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\linewidth]{sgd_raw_mse_vs_N.png}
+    \caption{SGD (Raw): train/test MSE vs.\ $N$}
+  \end{subfigure}
+  \caption{Raw-feature regression: MSE loss vs.\ training size $N$ (log--log axes).}
+  \label{fig:raw-loss}
+\end{figure}
+
+\subsection{Evaluation Metrics vs.\ Training Size}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{analytic_raw_pos_vs_N.png}
+    \caption{Position error}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{analytic_raw_rot_vs_N.png}
+    \caption{Rotation error}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{analytic_raw_comb_vs_N.png}
+    \caption{Combined error}
+  \end{subfigure}
+  \caption{Analytical regression (Raw): evaluation metrics vs.\ $N$.}
+  \label{fig:analytic-raw-metrics}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{sgd_raw_pos_vs_N.png}
+    \caption{Position error}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{sgd_raw_rot_vs_N.png}
+    \caption{Rotation error}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{sgd_raw_comb_vs_N.png}
+    \caption{Combined error}
+  \end{subfigure}
+  \caption{SGD regression (Raw): evaluation metrics vs.\ $N$.}
+  \label{fig:sgd-raw-metrics}
+\end{figure}
+
+\subsection{Discussion: Underfitting, Overfitting, and Method Preference}
+
+At very small $N$ (e.g., $N \le 100$), both models exhibit high test error
+relative to training error, consistent with high-variance behaviour from
+insufficient coverage of the 6-dimensional joint space. As $N$ grows the train
+and test curves converge and both decrease, indicating improved generalisation.
+Neither model shows clear overfitting (test error rising), which is expected for
+a low-capacity linear model on raw features.
+
+In practice, the \textbf{analytical solution} is preferred when feasible: it
+solves the least-squares problem exactly in a single computation with no
+hyperparameter tuning. The SGD variant requires careful choice of learning rate,
+batch size, and epoch count, and converges more slowly. At $N = 80{,}000$ the
+SGD Raw model achieves test MSE $0.9975$ versus $0.9895$ for the analytical
+solution --- a gap of $< 1\%$ --- confirming both methods reach essentially
+the same linear floor on raw features. For very large $N$ where computing the
+pseudoinverse becomes memory-intensive, mini-batch SGD is the practical
+fallback.
+
+The plateau near MSE $\approx 1.0$ for both methods at large $N$ reflects an
+inherent ceiling of linear models on raw joint angles: forward kinematics is a
+nonlinear trigonometric function, so no amount of additional data can help a
+linear model break through this limit.
+
+% ─────────────────────────────────────────────────────────────
+\section{Feature Engineering for Linear Regression}
+
+\subsection{Training/Test Loss vs.\ Training Size (Engineered Features)}
+
+Figures~\ref{fig:fe-loss} and~\ref{fig:fe-metrics-a}--\ref{fig:fe-metrics-s}
+below should be compared directly with Figures~\ref{fig:raw-loss}
+and~\ref{fig:analytic-raw-metrics}--\ref{fig:sgd-raw-metrics} from
+Section~\ref{sec:raw}. The engineered features consistently reduce both MSE loss
+and all three evaluation metrics across every value of $N$, with the gap widening
+at larger training sizes.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\linewidth]{analytic_fe_mse_vs_N.png}
+    \caption{Analytical (FE): train/test MSE vs.\ $N$}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\linewidth]{sgd_fe_mse_vs_N.png}
+    \caption{SGD (FE): train/test MSE vs.\ $N$}
+  \end{subfigure}
+  \caption{Engineered-feature regression: MSE loss vs.\ training size $N$ (log--log axes).
+           Compare with Figure~\ref{fig:raw-loss}: FE reduces MSE from ${\approx}0.99$ to
+           ${\approx}0.78$ at $N=80{,}000$.}
+  \label{fig:fe-loss}
+\end{figure}
+
+\subsection{Evaluation Metrics vs.\ Training Size (Engineered Features)}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{analytic_fe_pos_vs_N.png}
+    \caption{Position error}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{analytic_fe_rot_vs_N.png}
+    \caption{Rotation error}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{analytic_fe_comb_vs_N.png}
+    \caption{Combined error}
+  \end{subfigure}
+  \caption{Analytical regression (FE): evaluation metrics vs.\ $N$.
+           Compare with Figure~\ref{fig:analytic-raw-metrics}: position error drops from
+           ${\approx}0.78$ to ${\approx}0.39$ at $N=80{,}000$.}
+  \label{fig:fe-metrics-a}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{sgd_fe_pos_vs_N.png}
+    \caption{Position error}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{sgd_fe_rot_vs_N.png}
+    \caption{Rotation error}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{sgd_fe_comb_vs_N.png}
+    \caption{Combined error}
+  \end{subfigure}
+  \caption{SGD regression (FE): evaluation metrics vs.\ $N$.
+           Compare with Figure~\ref{fig:sgd-raw-metrics}: engineered features
+           consistently improve all three metrics across all $N$.}
+  \label{fig:fe-metrics-s}
+\end{figure}
+
+\subsection{Discussion: Feature Design and Why It Helps}
+
+Robot forward kinematics maps joint angles to Cartesian pose via trigonometric
+composition. For a 6-DOF arm the end-effector position depends on terms such as
+$\cos\theta_i$, $\sin\theta_i$, and cross-products like
+$\cos\theta_i\cos\theta_j$ and $\sin\theta_i\cos\theta_j$. Raw joint angles do
+not expose these relationships linearly, so ordinary least squares performs
+poorly on them.
+
+Our engineered feature map appends $\sin(\theta_i)$, $\cos(\theta_i)$, and all
+pairwise trigonometric interactions
+($\sin\theta_i\sin\theta_j$, $\cos\theta_i\cos\theta_j$,
+$\sin\theta_i\cos\theta_j$, $\cos\theta_i\sin\theta_j$) for all $i < j$,
+expanding the input from 6 to 78 features. This linearises the kinematic
+mapping so that least squares can fit it directly.
+
+At $N = 80{,}000$ the quantitative gains over raw features are:
+\begin{itemize}
+  \item \textbf{MSE}: $0.9895 \to 0.7846$ --- a \textbf{20.7\% reduction}
+  \item \textbf{Position error}: $0.7767 \to 0.3895$ --- a \textbf{49.9\% reduction} (nearly halved)
+  \item \textbf{Rotation error}: $2.2006 \to 1.9653$ --- a \textbf{10.7\% reduction}
+  \item \textbf{Combined error}: $2.9773 \to 2.3548$ --- a \textbf{20.9\% reduction}
+\end{itemize}
+
+The position error improvement is especially large because the Cartesian
+position of the end-effector depends directly on $\cos\theta_i$ and
+$\sin\theta_i$ compositions, which are now explicit in the feature vector.
+
+One limitation of SGD with fixed hyperparameters becomes visible at large $N$:
+the SGD (FE) training MSE plateaus at ${\approx}0.797$ from $N = 10{,}000$
+onward while the analytical solution achieves $0.7846$. With 100 epochs and
+$\mathtt{lr}=0.01$ the gradient steps become too small relative to the
+78-dimensional loss surface at scale, leaving it slightly under-converged.
+The analytical solution always finds the global optimum in one shot, so it is
+strictly preferred when memory allows.
+
+% ─────────────────────────────────────────────────────────────
+\section{Neural Network Regression (MLP)}
+
+\subsection{Architecture and Training Setup}
+
+We implemented a fully connected MLP with architecture
+$6 \!\to\! 128 \!\to\! 64 \!\to\! 6$, using ReLU activations between hidden
+layers and a linear output layer. The network is trained with the Adam
+optimiser using a weighted MSE loss that penalises position and rotation errors
+separately. For hyperparameter tuning the dataset is split into
+70\% train / 10\% validation / 20\% test.
+
+\subsection{Hyperparameter Tuning}
+
+We swept learning rates $\{0.1,\,0.01,\,0.001,\,0.0001\}$ and trained for 15
+epochs each. Figure~\ref{fig:mlp-tuning} shows both training and validation MSE
+at the end of training for each rate. The rate $\mathtt{lr}=0.001$ achieves the
+lowest error on both curves and is used for all subsequent MLP experiments.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.52\linewidth]{mlp_hyperparameter_tuning.png}
+  \caption{Learning rate vs.\ train/validation MSE (hyperparameter sweep, 15 epochs each). $\mathtt{lr}=0.001$ minimises both curves.}
+  \label{fig:mlp-tuning}
+\end{figure}
+
+\subsection{Training Dynamics}
+
+Figure~\ref{fig:mlp-training} shows training and validation loss per epoch and
+the evolution of all three evaluation metrics during training, both at
+$\mathtt{lr}=0.001$.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\linewidth]{mlp_loss_vs_epoch.png}
+    \caption{Train vs.\ validation loss per epoch}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\linewidth]{mlp_metrics_vs_epoch.png}
+    \caption{Position, rotation, and combined error per epoch}
+  \end{subfigure}
+  \caption{MLP training dynamics at $\mathtt{lr}=0.001$ (50 epochs).}
+  \label{fig:mlp-training}
+\end{figure}
+
+\subsection{Final Test-Set Performance}
+
+Table~\ref{tab:mlp} reports the MLP's final test-set metrics at the largest
+training size ($N=80{,}000$) using the best hyperparameter ($\mathtt{lr}=0.001$).
+We used \textbf{30 epochs} for all N-curve evaluations (the final reported
+metrics) and a separate \textbf{50-epoch} run to produce the training-dynamics
+plots (Figure~\ref{fig:mlp-training}). The longer run is used purely to
+visualise convergence behaviour; the 30-epoch model is the one used for all
+performance comparisons.
+
+\begin{table}[H]
+  \centering
+  \caption{MLP final test-set metrics at $N = 80{,}000$ ($\mathtt{lr}=0.001$, 30 epochs for N-curve; epoch plots use 50 epochs).}
+  \label{tab:mlp}
+  \begin{tabular}{cccc}
+    \toprule
+    Test MSE & Test Pos Error & Test Rot Error & Test Combined \\
+    \midrule
+    0.2981 & 0.1479 & 1.0363 & 1.1842 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ─────────────────────────────────────────────────────────────
+\section{Overall Comparison}
+
+\subsection{3D Trajectory Visualisations on Linear Dataset}
+
+All five models are evaluated on \texttt{ur10\_linear\_dataset.csv} (100
+linearly interpolated samples). Each figure below shows the ground-truth and
+predicted 3D position and rotation trajectories side by side.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{traj_analytic_raw.png}
+  \caption{Analytical (Raw): ground truth vs.\ predicted on linear dataset.
+           Position Error: 0.7781 \quad Rotation Error: 1.9949}
+  \label{fig:traj-analytic-raw}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{traj_sgd_raw.png}
+  \caption{SGD (Raw): ground truth vs.\ predicted on linear dataset.
+           Position Error: 0.7857 \quad Rotation Error: 2.0228}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{traj_analytic_fe.png}
+  \caption{Analytical (FE): ground truth vs.\ predicted on linear dataset.
+           Position Error: 0.3898 \quad Rotation Error: 1.5600}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{traj_sgd_fe.png}
+  \caption{SGD (FE): ground truth vs.\ predicted on linear dataset.
+           Position Error: 0.3879 \quad Rotation Error: 1.5634}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{traj_mlp.png}
+  \caption{MLP (Neural): ground truth vs.\ predicted on linear dataset.
+           Position Error: 0.1223 \quad Rotation Error: 0.8755}
+  \label{fig:traj-mlp}
+\end{figure}
+
+\subsection{Final Summary Table}
+
+\begin{table}[H]
+  \centering
+  \caption{Final test-set metrics at $N = 80{,}000$.}
+  \label{tab:final}
+  \begin{tabular}{lcccc}
+    \toprule
+    Model          & Test MSE & Test Pos & Test Rot & Test Combined \\
+    \midrule
+    Analytic (Raw) & 0.9895   & 0.7767   & 2.2006   & 2.9773 \\
+    SGD (Raw)      & 0.9975   & 0.7782   & 2.2082   & 2.9865 \\
+    Analytic (FE)  & 0.7846   & 0.3895   & 1.9653   & 2.3548 \\
+    SGD (FE)       & 0.7922   & 0.3922   & 1.9754   & 2.3676 \\
+    MLP (Neural)   & \textbf{0.2981} & \textbf{0.1479} & \textbf{1.0363} & \textbf{1.1842} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Model Selection}
+
+The MLP achieves the best performance across all metrics by a large margin.
+Compared to the best linear model (Analytical FE) at $N = 80{,}000$:
+\begin{itemize}
+  \item \textbf{MSE}: $0.7846 \to 0.2981$ --- \textbf{62.0\% improvement}
+  \item \textbf{Position error}: $0.3895 \to 0.1479$ --- \textbf{62.0\% improvement}
+  \item \textbf{Rotation error}: $1.9653 \to 1.0363$ --- \textbf{47.3\% improvement}
+  \item \textbf{Combined error}: $2.3548 \to 1.1842$ --- \textbf{49.7\% improvement}
+\end{itemize}
+Against the raw linear baseline the gains are even larger: \textbf{69.9\%} MSE
+reduction and \textbf{81.0\%} position error reduction. The MLP learns
+non-linear kinematic relationships directly from data without manual feature
+engineering, and the trajectory plots confirm this visually: it tracks the
+ground-truth path most closely of all five models.
+
+That said, the \textbf{Analytical (FE)} model offers a strong, interpretable
+baseline that trains in milliseconds with no GPU and no hyperparameter tuning,
+while still achieving $\approx\!50\%$ lower position error than raw linear
+regression. For resource-constrained or safety-critical deployments it is the
+practical alternative.
+
+\end{document}

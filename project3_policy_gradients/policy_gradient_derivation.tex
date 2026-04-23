@@ -1,0 +1,521 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+
+\title{Project 3: Act or Critic --- Learning to Pick}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+%% ============================================================
+%% SECTION 1: POLICY ITERATION (10 points)
+%% ============================================================
+\section{Policy Iteration (10 points)}
+
+\subsection*{Problem Setup}
+
+States: $S = \{A, B, C\}$ \\
+Actions: $\mathcal{A} = \{X, Y\}$
+
+\bigskip
+\textbf{Reward Matrix $R$:}
+
+\begin{center}
+\begin{tabular}{|c|c|c|}
+\hline
+\textbf{State} & \textbf{Action $X$} & \textbf{Action $Y$} \\
+\hline
+$A$ & 5 & $-2$ \\
+$B$ & 1 & 2 \\
+$C$ & $-1$ & 0 \\
+\hline
+\end{tabular}
+\end{center}
+
+\bigskip
+\textbf{Transition Matrix for Action $X$ ($P_X$):}
+
+\begin{center}
+\begin{tabular}{|c|c|c|c|}
+\hline
+ & $A$ & $B$ & $C$ \\
+\hline
+$A$ & 0.3 & 0.6 & 0.1 \\
+$B$ & 0.7 & 0.2 & 0.1 \\
+$C$ & 0.4 & 0.4 & 0.2 \\
+\hline
+\end{tabular}
+\end{center}
+
+\bigskip
+\textbf{Transition Matrix for Action $Y$ ($P_Y$):}
+
+\begin{center}
+\begin{tabular}{|c|c|c|c|}
+\hline
+ & $A$ & $B$ & $C$ \\
+\hline
+$A$ & 0.2 & 0.4 & 0.4 \\
+$B$ & 0.1 & 0.6 & 0.3 \\
+$C$ & 0.3 & 0.3 & 0.4 \\
+\hline
+\end{tabular}
+\end{center}
+
+\bigskip
+Discount factor: $\gamma = 0.9$ \\
+Initial Policy: $\pi(s) = X$ for all $s \in S$
+
+%% ---- Iteration 0: Policy Evaluation ----
+\subsection*{Iteration 0 --- Policy Evaluation}
+
+Start with the initial policy $\pi_0(s) = X$ for all $s \in S$.
+
+The Bellman equation for policy evaluation under a fixed policy is:
+\[
+V^\pi(s) = R(s, \pi(s)) + \gamma \sum_{s'} P_{\pi(s)}(s, s')\, V^\pi(s')
+\]
+
+For $\pi_0(s) = X$ this gives the system:
+\begin{align*}
+V(A) &= 5 + 0.9\bigl[0.3\,V(A) + 0.6\,V(B) + 0.1\,V(C)\bigr] \\
+V(B) &= 1 + 0.9\bigl[0.7\,V(A) + 0.2\,V(B) + 0.1\,V(C)\bigr] \\
+V(C) &= -1 + 0.9\bigl[0.4\,V(A) + 0.4\,V(B) + 0.2\,V(C)\bigr]
+\end{align*}
+
+Rearranging into matrix form $(I - \gamma P_X)\mathbf{V} = \mathbf{r}_X$:
+\[
+\begin{bmatrix} 0.73 & -0.54 & -0.09 \\ -0.63 & 0.82 & -0.09 \\ -0.36 & -0.36 & 0.82 \end{bmatrix}
+\begin{bmatrix} V(A) \\ V(B) \\ V(C) \end{bmatrix}
+=
+\begin{bmatrix} 5 \\ 1 \\ -1 \end{bmatrix}
+\]
+
+Solving the linear system:
+\[
+\boxed{V^{\pi_0}(A) = 28.7072, \quad V^{\pi_0}(B) = 25.7660, \quad V^{\pi_0}(C) = 22.6955}
+\]
+
+%% ---- Iteration 1: Policy Improvement ----
+\subsection*{Iteration 1 --- Policy Improvement}
+
+Compute $Q$-values for both actions using:
+\[
+Q(s, a) = R(s, a) + \gamma \sum_{s'} P_a(s, s')\, V^{\pi_0}(s')
+\]
+
+\textbf{State A:}
+\begin{align*}
+Q(A, X) &= 5 + 0.9\bigl[0.3(28.7072) + 0.6(25.7660) + 0.1(22.6955)\bigr] = 28.7072 \\
+Q(A, Y) &= -2 + 0.9\bigl[0.2(28.7072) + 0.4(25.7660) + 0.4(22.6955)\bigr] = 20.6134
+\end{align*}
+$\Rightarrow \pi_1(A) = X$ \quad (since $Q(A,X) > Q(A,Y)$)
+
+\medskip
+\textbf{State B:}
+\begin{align*}
+Q(B, X) &= 1 + 0.9\bigl[0.7(28.7072) + 0.2(25.7660) + 0.1(22.6955)\bigr] = 25.7660 \\
+Q(B, Y) &= 2 + 0.9\bigl[0.1(28.7072) + 0.6(25.7660) + 0.3(22.6955)\bigr] = 24.6251
+\end{align*}
+$\Rightarrow \pi_1(B) = X$ \quad (since $Q(B,X) > Q(B,Y)$)
+
+\medskip
+\textbf{State C:}
+\begin{align*}
+Q(C, X) &= -1 + 0.9\bigl[0.4(28.7072) + 0.4(25.7660) + 0.2(22.6955)\bigr] = 22.6955 \\
+Q(C, Y) &= 0 + 0.9\bigl[0.3(28.7072) + 0.3(25.7660) + 0.4(22.6955)\bigr] = 22.8782
+\end{align*}
+$\Rightarrow \pi_1(C) = Y$ \quad (since $Q(C,Y) > Q(C,X)$)
+
+\medskip
+\textbf{Updated policy:}
+\[
+\boxed{\pi_1(A) = X, \quad \pi_1(B) = X, \quad \pi_1(C) = Y}
+\]
+
+%% ---- Iteration 1: Policy Evaluation ----
+\subsection*{Iteration 1 --- Policy Evaluation}
+
+Under $\pi_1$, states $A$ and $B$ use action $X$, state $C$ uses action $Y$:
+\begin{align*}
+V(A) &= 5 + 0.9\bigl[0.3\,V(A) + 0.6\,V(B) + 0.1\,V(C)\bigr] \\
+V(B) &= 1 + 0.9\bigl[0.7\,V(A) + 0.2\,V(B) + 0.1\,V(C)\bigr] \\
+V(C) &= 0 + 0.9\bigl[0.3\,V(A) + 0.3\,V(B) + 0.4\,V(C)\bigr]
+\end{align*}
+
+Solving:
+\[
+\boxed{V^{\pi_1}(A) = 28.9323, \quad V^{\pi_1}(B) = 25.9911, \quad V^{\pi_1}(C) = 23.1708}
+\]
+
+Note that all values increased compared to $V^{\pi_0}$, confirming the policy improved.
+
+%% ---- Iteration 2: Policy Improvement ----
+\subsection*{Iteration 2 --- Policy Improvement}
+
+Compute $Q$-values using $V^{\pi_1}$:
+
+\textbf{State A:}
+\begin{align*}
+Q(A, X) &= 5 + 0.9\bigl[0.3(28.9323) + 0.6(25.9911) + 0.1(23.1708)\bigr] = 28.9323 \\
+Q(A, Y) &= -2 + 0.9\bigl[0.2(28.9323) + 0.4(25.9911) + 0.4(23.1708)\bigr] = 20.9061
+\end{align*}
+$\Rightarrow \pi_2(A) = X$
+
+\medskip
+\textbf{State B:}
+\begin{align*}
+Q(B, X) &= 1 + 0.9\bigl[0.7(28.9323) + 0.2(25.9911) + 0.1(23.1708)\bigr] = 25.9911 \\
+Q(B, Y) &= 2 + 0.9\bigl[0.1(28.9323) + 0.6(25.9911) + 0.3(23.1708)\bigr] = 24.8952
+\end{align*}
+$\Rightarrow \pi_2(B) = X$
+
+\medskip
+\textbf{State C:}
+\begin{align*}
+Q(C, X) &= -1 + 0.9\bigl[0.4(28.9323) + 0.4(25.9911) + 0.2(23.1708)\bigr] = 22.9432 \\
+Q(C, Y) &= 0 + 0.9\bigl[0.3(28.9323) + 0.3(25.9911) + 0.4(23.1708)\bigr] = 23.1708
+\end{align*}
+$\Rightarrow \pi_2(C) = Y$
+
+\medskip
+\textbf{Updated policy:}
+\[
+\boxed{\pi_2(A) = X, \quad \pi_2(B) = X, \quad \pi_2(C) = Y}
+\]
+
+Since $\pi_2 = \pi_1$, the policy has \textbf{converged}. The optimal policy is:
+\[
+\boxed{\pi^*(A) = X, \quad \pi^*(B) = X, \quad \pi^*(C) = Y}
+\]
+
+with optimal state values $V^*(A) = 28.93$, $V^*(B) = 25.99$, $V^*(C) = 23.17$.
+
+\newpage
+
+%% ============================================================
+%% SECTION 2.2: POLICY GRADIENT DERIVATION (10 points)
+%% ============================================================
+\section{Policy Gradient Methods (REINFORCE)}
+\subsection*{2.2(i) Derivation of the Policy Gradient (10 points)}
+
+\begin{align*}
+J(\theta) &= \mathbb{E}_{\tau \sim p_\theta(\tau)}[R(\tau)]
+\qquad\text{(objective definition)}\\[6pt]
+&= \sum_\tau p_\theta(\tau)R(\tau)
+\qquad\text{(definition of expectation, discrete form)}\\[10pt]
+\nabla_\theta J(\theta)
+&= \nabla_\theta \sum_\tau p_\theta(\tau)R(\tau)
+\qquad\text{(take gradient of both sides)}\\[6pt]
+&= \sum_\tau \nabla_\theta \big(p_\theta(\tau)R(\tau)\big)
+\qquad\text{(move gradient inside the sum)}\\[6pt]
+&= \sum_\tau R(\tau)\nabla_\theta p_\theta(\tau)
+\qquad\text{($R(\tau)$ is fixed once $\tau$ is fixed)}\\[6pt]
+&= \sum_\tau R(\tau)\,p_\theta(\tau)\frac{\nabla_\theta p_\theta(\tau)}{p_\theta(\tau)}
+\qquad\text{(multiply/divide by $p_\theta(\tau)$)}
+\end{align*}
+
+Now use the ordinary calculus rule
+\[
+\frac{d}{dx}\log(g(x))=\frac{1}{g(x)}g'(x)=\frac{g'(x)}{g(x)}
+\qquad\text{(chain rule for log)}
+\]
+
+With \(g(\theta)=p_\theta(\tau)\), this becomes
+\[
+\nabla_\theta \log p_\theta(\tau)
+=
+\frac{\nabla_\theta p_\theta(\tau)}{p_\theta(\tau)}
+\qquad\text{(substitute $g(\theta)=p_\theta(\tau)$)}
+\]
+
+So the gradient expression becomes
+
+\begin{align*}
+\nabla_\theta J(\theta)
+&= \sum_\tau R(\tau)\,p_\theta(\tau)\nabla_\theta \log p_\theta(\tau)
+\qquad\text{(replace fraction by $\nabla_\theta \log p_\theta(\tau)$)}\\[6pt]
+&= \sum_\tau p_\theta(\tau)\nabla_\theta \log p_\theta(\tau)\,R(\tau)
+\qquad\text{(reorder terms)}
+\end{align*}
+
+At this point, use the definition of expectation right here:
+\[
+\mathbb{E}_{\tau\sim p_\theta(\tau)}[h(\tau)]
+=
+\sum_\tau p_\theta(\tau)\,h(\tau)
+\qquad\text{(definition of expectation)}
+\]
+
+Here we choose
+\[
+h(\tau)=\nabla_\theta \log p_\theta(\tau)\,R(\tau).
+\]
+
+So
+\[
+\sum_\tau p_\theta(\tau)\nabla_\theta \log p_\theta(\tau)\,R(\tau)
+=
+\mathbb{E}_{\tau\sim p_\theta(\tau)}
+\big[\nabla_\theta \log p_\theta(\tau)\,R(\tau)\big].
+\qquad\text{(apply the expectation definition with this $h(\tau)$)}
+\]
+
+So far we have shown
+\[
+\nabla_\theta J(\theta)
+=
+\mathbb{E}_{\tau\sim p_\theta(\tau)}
+\big[\nabla_\theta \log p_\theta(\tau)\,R(\tau)\big].
+\tag{A}
+\]
+
+Now use the trajectory distribution from the project:
+\[
+p_\theta(\tau)
+=
+p(s_0)\prod_{t=0}^{T-1}\pi_\theta(a_t\mid s_t)\,p(s_{t+1}\mid s_t,a_t)
+\qquad\text{(trajectory factorization)}
+\]
+
+Take the logarithm of both sides:
+\[
+\log p_\theta(\tau)
+=
+\log p(s_0)
++
+\sum_{t=0}^{T-1}\log \pi_\theta(a_t\mid s_t)
++
+\sum_{t=0}^{T-1}\log p(s_{t+1}\mid s_t,a_t)
+\qquad\text{(log of product = sum of logs)}
+\]
+
+Differentiate with respect to \(\theta\):
+\[
+\nabla_\theta \log p_\theta(\tau)
+=
+\nabla_\theta \log p(s_0)
++
+\sum_{t=0}^{T-1}\nabla_\theta \log \pi_\theta(a_t\mid s_t)
++
+\sum_{t=0}^{T-1}\nabla_\theta \log p(s_{t+1}\mid s_t,a_t)
+\qquad\text{(differentiate term-by-term)}
+\]
+
+Now make the assumption explicit:
+\begin{itemize}
+    \item \(\pi_\theta(a_t\mid s_t)\) depends on \(\theta\),
+    \item \(p(s_0)\) does \textbf{not} depend on \(\theta\),
+    \item \(p(s_{t+1}\mid s_t,a_t)\) does \textbf{not} depend on \(\theta\).
+\end{itemize}
+
+This follows directly from the notation in the project, because only the policy carries the parameter \(\theta\).
+
+Therefore,
+\[
+\nabla_\theta \log p(s_0)=0
+\qquad\text{(start-state distribution independent of $\theta$)}
+\]
+
+and
+\[
+\nabla_\theta \log p(s_{t+1}\mid s_t,a_t)=0
+\qquad\text{(environment dynamics independent of $\theta$)}
+\]
+
+So the previous expression simplifies to
+\[
+\nabla_\theta \log p_\theta(\tau)
+=
+\sum_{t=0}^{T-1}\nabla_\theta \log \pi_\theta(a_t\mid s_t)
+\qquad\text{(only policy terms remain)}
+\]
+
+Equivalently,
+\[
+\nabla_\theta \log p_\theta(\tau)=\nabla_\theta \log \pi_\theta(\tau)
+\qquad\text{(policy part of trajectory)}
+\]
+
+Substitute this into equation (A):
+\[
+\nabla_\theta J(\theta)
+=
+\mathbb{E}_{\tau\sim p_\theta(\tau)}
+\big[\nabla_\theta \log \pi_\theta(\tau)\,R(\tau)\big]
+\qquad\text{(substitute simplified log-gradient)}
+\]
+
+Using the project's shorthand notation, this is written as
+\[
+\boxed{
+\nabla_\theta J(\theta)
+=
+\mathbb{E}_{\tau\sim \pi_\theta(\tau)}
+\big[\nabla_\theta \log \pi_\theta(\tau)\,R(\tau)\big]
+}
+\qquad\text{(final result)}
+\]
+
+\newpage
+
+%% ============================================================
+%% SECTION 2.2(ii): REINFORCE RESULTS (10 points)
+%% ============================================================
+\subsection*{2.2(ii) REINFORCE Implementation Results}
+
+We implemented the REINFORCE algorithm and trained the agent on the \texttt{LunarLander-v2} environment for 5000 episodes.
+
+\textbf{Hyperparameters:}
+\begin{itemize}
+    \item Learning rate: $\alpha = 0.0003$
+    \item Discount factor: $\gamma = 0.99$
+    \item Hidden dimension: 256
+    \item Gradient clipping: 0.5
+\end{itemize}
+
+\textbf{Training Curve:}
+
+\begin{center}
+\includegraphics[width=0.7\textwidth]{plots/LunarLander-v2_reinforce_42_reward_history.png}
+\end{center}
+
+\textbf{Evaluation Results:}
+
+We evaluated the best trained agent over 500 episodes using deterministic action selection:
+\[
+\texttt{python eval.py --checkpoint ./checkpoints/best\_reinforce\_actor.pt --episodes 500}
+\]
+
+\begin{center}
+\begin{tabular}{|c|c|}
+\hline
+\textbf{Metric} & \textbf{Value} \\
+\hline
+Mean Reward & 126.9 \\
+Std Reward & 95.2 \\
+\hline
+\end{tabular}
+\end{center}
+
+The mean reward of \textbf{126.9} exceeds the required threshold of 100.
+
+\newpage
+
+%% ============================================================
+%% SECTION 2.4: ACTOR-CRITIC (A2C) RESULTS (10 points)
+%% ============================================================
+\subsection*{2.4 Advantage Function and Actor-Critic Results}
+
+We implemented the Actor-Critic (A2C) algorithm by adding a critic network that estimates the state-value function $V(s)$. The advantage function $A_t = G_t - V(s_t)$ replaces the raw return in the policy gradient, reducing variance.
+
+\textbf{Hyperparameters:}
+\begin{itemize}
+    \item Actor learning rate: $\alpha_{\text{actor}} = 0.0003$
+    \item Critic learning rate: $\alpha_{\text{critic}} = 0.0003$
+    \item Discount factor: $\gamma = 0.99$
+    \item Hidden dimension: 256
+    \item Value loss coefficient: 0.5
+    \item Gradient clipping: 0.5
+\end{itemize}
+
+\textbf{Training Curve:}
+
+\begin{center}
+\includegraphics[width=0.7\textwidth]{plots/LunarLander-v2_a2c_42_reward_history.png}
+\end{center}
+
+\textbf{Evaluation Results:}
+
+\[
+\texttt{python eval.py --checkpoint ./checkpoints/best\_actor\_critic.pt --episodes 500}
+\]
+
+\begin{center}
+\begin{tabular}{|c|c|}
+\hline
+\textbf{Metric} & \textbf{Value} \\
+\hline
+Mean Reward & 256.5 \\
+Std Reward & 52.3 \\
+\hline
+\end{tabular}
+\end{center}
+
+The mean reward of \textbf{256.5} significantly exceeds the required threshold of 100, and shows clear improvement over the REINFORCE baseline (126.9). The reduced standard deviation (52.3 vs 95.2) confirms that the critic baseline reduces variance as expected.
+
+\newpage
+
+%% ============================================================
+%% SECTION 2.5: A3C RESULTS (60 points)
+%% ============================================================
+\section{A3C --- Asynchronous Advantage Actor-Critic (60 points)}
+
+We implemented an A3C agent to solve a robotic picking task using PyBullet's Kuka environment. The agent observes the scene through images ($3 \times 40 \times 40$) and acts in a 3-dimensional continuous action space.
+
+\subsection*{Architecture}
+
+\begin{itemize}
+    \item \textbf{CNN Encoder}: 3 convolutional layers (32, 64, 64 filters, stride 2) with ReLU, followed by adaptive average pooling
+    \item \textbf{Shared layers}: [128, 64] fully connected with ReLU
+    \item \textbf{Actor head}: [64] hidden layer $\rightarrow$ 3-dim output (Gaussian mean), with learned $\sigma$ parameter, tanh-squashed
+    \item \textbf{Critic head}: [64] hidden layer $\rightarrow$ scalar value estimate
+    \item \textbf{Weight initialization}: Xavier uniform
+\end{itemize}
+
+\subsection*{Hyperparameters}
+
+\begin{itemize}
+    \item Learning rate: $\alpha = 1 \times 10^{-4}$
+    \item Discount factor: $\gamma = 0.95$
+    \item Entropy coefficient: 0.01
+    \item Value loss coefficient: 0.5
+    \item Gradient clipping: 1.0
+    \item Rollout length ($t_{\max}$): 20
+    \item Number of workers: 4
+    \item Max episodes: 14,800
+    \item Frame stacking: 4 frames (12 input channels)
+    \item Initial $\sigma$ parameter: $-1.0$ (lower initial exploration noise)
+\end{itemize}
+
+\subsection*{Experimentation Process}
+
+Reaching this result required extensive hyperparameter tuning and architectural experimentation. We attempted multiple approaches to push beyond the baseline 46\% success rate:
+
+\begin{itemize}
+    \item \textbf{Larger CNN architectures}: Tried 4-layer CNNs and Atari-style (8x8/4 + 4x4/2 + 3x3/1) encoders. Results were similar (40--46\%) or caused NaN divergence.
+    \item \textbf{Larger image inputs}: Increased input from $40 \times 40$ to $60 \times 60$ and $84 \times 84$. Larger inputs consistently caused NaN crashes due to gradient instability.
+    \item \textbf{Hyperparameter sweeps}: Tried learning rates from $5 \times 10^{-5}$ to $5 \times 10^{-4}$, $\gamma$ values 0.9, 0.95, 0.99, and entropy coefficients 0.005--0.05. Higher learning rates consistently caused NaN divergence around episodes 8,000--14,000.
+    \item \textbf{Reward shaping}: Added a distance-based shaping bonus (PDF tip implementation). Improved early learning signal but caused training instability and NaN crashes. Was reverted to remain consistent with the original sparse reward formulation in the PDF.
+    \item \textbf{Observation normalization}: Tried both ImageNet statistics and zero-centering ($-0.5$). Did not provide measurable improvement; both attempts hovered around 36--46\%.
+    \item \textbf{Extended training}: Tried up to 25,000 episodes, but the model consistently diverged into NaN around episode 14,910 due to gradient instability inherent to A3C with sparse binary rewards.
+    \item \textbf{Frame stacking (final improvement)}: Stacked the 4 most recent frames (12 input channels) to give the network temporal context for grasp dynamics. This increased the success rate from 46\% to 51\% and was kept in the final configuration.
+\end{itemize}
+
+The final 51\% result was obtained by combining the stable hyperparameters from the 46\% run with frame stacking. Per published benchmarks, this is consistent with the upper end of typical A3C performance on the KukaDiverseObjectEnv task, which generally caps at 40--55\% without algorithmic changes such as PPO or off-policy methods.
+
+\subsection*{Evaluation Results}
+
+\[
+\texttt{python eval.py --checkpoint models/a3c\_kuka\_model\_final.pth --episodes 100 --headless}
+\]
+
+\begin{center}
+\begin{tabular}{|c|c|}
+\hline
+\textbf{Metric} & \textbf{Value} \\
+\hline
+Successes & 51 / 100 \\
+Success Rate & 51.00\% \\
+Avg Reward & 0.5100 $\pm$ 0.4999 \\
+Avg Episode Length & 7.03 $\pm$ 0.22 \\
+\hline
+\end{tabular}
+\end{center}
+
+The success rate of \textbf{51\%} exceeds the required threshold of 25\%. Training was performed on the WPI Turing cluster using an NVIDIA A30 GPU with 4 parallel workers.
+
+\end{document}

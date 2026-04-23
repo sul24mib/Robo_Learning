@@ -1,0 +1,22 @@
+hyperparameters:
+  t_max: 20              # rollout length for each worker before update
+  max_episodes: 14800   # push training further
+  gamma: 0.95            # discount factor
+  entropy_coef: 0.01     # entropy bonus
+  value_loss_coef: 0.5   # value loss coefficient
+  lr: 1.0e-4             # learning rate
+  num_workers: 4         # parallel workers
+  grad_clip: 1.0         # gradient clipping
+
+network:
+  state_size: [40, 40]   # height, width of processed image
+  action_size: 3          # continuous action dimensions (dx, dy, da)
+  shared_layers: [128, 64]
+  critic_hidden_layers: [64]
+  actor_hidden_layers: [64]
+  init_type: "xavier-uniform"
+
+logging:
+  log_interval: 10       # episodes between logging
+  save_interval: 1000     # episodes between model saving
+  model_dir: "models" 
