@@ -1,22 +1,19 @@
-# Robotics Learning — RBE 577
+# Robot Learning
 
+This repository brings together four projects that explore different approaches to robot learning:
 
+- **Kinematics:** predict a UR10 arm’s end-effector pose from its joint angles.
+- **Physics-based learning:** combine rigid-body dynamics with learned models for planar pushing.
+- **Reinforcement learning:** train policy-gradient agents to control LunarLander.
+- **Imitation learning:** train robot-manipulation policies from human demonstrations.
 
-
-Course projects for **RBE 577: Machine Learning for Robotics** at WPI (Spring 2026).
-Author: Sulaiman Moukheiber
-
-
-
-
-This repository collects the work I've done across four projects, moving from
-classical regression on robot data, to physics-based learning, to reinforcement
-learning, to imitation learning from human demonstrations.
-
-
-
+The sections below describe each project, its methods, and its results.
 
 ---
+
+
+
+
 
 
 
@@ -26,8 +23,16 @@ learning, to imitation learning from human demonstrations.
 
 
 
+
+
+
+
 Predicting the 6-DoF end-effector pose (x, y, z, rx, ry, rz) of a UR10 arm from
 its six joint angles, trained on 100k samples.
+
+
+
+
 
 
 
@@ -42,13 +47,25 @@ its six joint angles, trained on 100k samples.
 
 
 
+
+
+
+
 See [`ur10_forward_kinematics_regression/README.md`](./ur10_forward_kinematics_regression/README.md)
 for setup and how to reproduce the experiments, and `report.pdf` for the writeup.
 
 
 
 
+
+
+
+
 ---
+
+
+
+
 
 
 
@@ -58,40 +75,8 @@ for setup and how to reproduce the experiments, and `report.pdf` for the writeup
 
 
 
+
+
+
+
 A hybrid physics + neural-network framework for planar object pushing.
-
-
-
-
-- Rigid-body planar-push physics engine (motion equations + numerical integration)
-- Hybrid architecture combining the physics model with learned neural components
-- Bidirectional models: forward dynamics prediction and inverse planning
-- Full writeup in `report/report.pdf` including mathematical derivations,
-  design decisions, and experimental results
-
-
-
-
-See [`physics_based_planar_pushing/src/README.md`](./physics_based_planar_pushing/src/README.md)
-for the project structure.
-
-
-
-
----
-
-
-
-
-## [Policy Gradients on LunarLander](./policy_gradients_lunarlander)
-
-
-
-
-REINFORCE and Advantage Actor-Critic (A2C) implemented from scratch in PyTorch,
-with an A3C variant.
-
-
-
-
-- Analytical policy-gradient derivation (LaTeX) in
